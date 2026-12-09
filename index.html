@@ -333,10 +333,28 @@ const typeCls=t=>({'オンラインショップ':'online','卸':'whole','イベ�
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));render()});
 
 /* ---------- plan ---------- */
-let excluded=new Set();
-$('#pFrom').value=today();$('#pTo').value=addDays(today(),14);
-$$('[data-range]').forEach(b=>b.onclick=()=>{$('#pFrom').value=today();$('#pTo').value=addDays(today(),+b.dataset.range);render()});
-$('#pFrom').onchange=$('#pTo').onchange=()=>render();
+/* 焙煎プランの期間と、対象から外した依頼を、この端末に保存しておく
+   ・「1週間／2週間／1ヶ月」ボタン → 次に開いたときも「今日から○日」として使う
+   ・日付を手で選んだ場合 → その日付のまま残す */
+const VIEWKEY='takibist-roast-plan-view-v1';
+let excluded=new Set(), planRange=14;
+function saveView(){
+  const live=new Set(S.orders.filter(o=>o.status==='未焙煎').map(o=>o.id));
+  [...excluded].forEach(id=>{if(!live.has(id))excluded.delete(id)});
+  try{localStorage.setItem(VIEWKEY,JSON.stringify({range:planRange,from:$('#pFrom').value,to:$('#pTo').value,excluded:[...excluded]}))}catch(e){}
+}
+function loadView(){
+  let v=null;try{v=JSON.parse(localStorage.getItem(VIEWKEY)||'null')}catch(e){}
+  if(v&&Array.isArray(v.excluded))excluded=new Set(v.excluded);
+  if(v&&v.range){planRange=+v.range;$('#pFrom').value=today();$('#pTo').value=addDays(today(),planRange)}
+  else if(v&&(v.from||v.to)){planRange=0;$('#pFrom').value=v.from||'';$('#pTo').value=v.to||''}
+  else{planRange=14;$('#pFrom').value=today();$('#pTo').value=addDays(today(),14)}
+  markRange();
+}
+function markRange(){$$('[data-range]').forEach(b=>b.classList.toggle('p',+b.dataset.range===planRange))}
+loadView();
+$$('[data-range]').forEach(b=>b.onclick=()=>{planRange=+b.dataset.range;$('#pFrom').value=today();$('#pTo').value=addDays(today(),planRange);markRange();saveView();render()});
+$('#pFrom').onchange=$('#pTo').onchange=()=>{planRange=0;markRange();saveView();render()};
 
 function planOrders(){
   const f=$('#pFrom').value||'0000',t=$('#pTo').value||'9999';
@@ -403,7 +421,7 @@ function renderPlan(){
   $$('[data-fin]').forEach(b=>b.onclick=()=>setStatus(S.orders.find(o=>o.id===b.dataset.fin),'焙煎済'));
   $$('[data-roast]').forEach(b=>b.onclick=()=>openRoast(b.dataset.roast,+b.dataset.per));
   renderRoasts(P);
-  $$('[data-ex]').forEach(c=>c.onchange=()=>{c.checked?excluded.delete(c.dataset.ex):excluded.add(c.dataset.ex);render()});
+  $$('[data-ex]').forEach(c=>c.onchange=()=>{c.checked?excluded.delete(c.dataset.ex):excluded.add(c.dataset.ex);saveView();render()});
   renderWx(P);
 }
 /* 状態の変更：未焙煎→焙煎済/納品済 で割当分を確定、未焙煎に戻すと解除 */
